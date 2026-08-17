@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bulk DB Update Runner</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Local database update tool</p>
+          <h1>Bulk DB Update Runner</h1>
+        </div>
+        <div class="header-status">
+          <span id="serverStatus">Checking server</span>
+          <span>Batch limit 50</span>
+        </div>
+      </header>
+
+      <section class="summary-band" aria-live="polite">
+        <div class="summary-main">
+          <span>Planned update</span>
+          <strong id="updateSummary">network_metadata: set is_active=0</strong>
+        </div>
+        <div class="summary-count">
+          <span id="flowSummary">0 IDs / 50 per call = 0 API calls</span>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="Counts">
+        <div class="metric">
+          <span>Planned IDs</span>
+          <strong id="validCount">0</strong>
+        </div>
+        <div class="metric">
+          <span>Planned calls</span>
+          <strong id="batchCount">0</strong>
+        </div>
+        <div class="metric">
+          <span>Duplicates</span>
+          <strong id="duplicateCount">0</strong>
+        </div>
+        <div class="metric">
+          <span>Invalid IDs</span>
+          <strong id="invalidCount">0</strong>
+        </div>
+      </section>
+
+      <section class="metrics result-metrics" aria-label="Run result counts">
+        <div class="metric">
+          <span>Processed IDs</span>
+          <strong id="processedCount">0</strong>
+        </div>
+        <div class="metric">
+          <span>Rows affected</span>
+          <strong id="rowsAffectedCount">0</strong>
+        </div>
+        <div class="metric">
+          <span>Successful batches</span>
+          <strong id="successBatchCount">0</strong>
+        </div>
+        <div class="metric">
+          <span>Failed batches</span>
+          <strong id="failedBatchCount">0</strong>
+        </div>
+      </section>
+
+      <section class="main-grid">
+        <section class="panel setup-panel">
+          <div class="panel-title">
+            <h2>Setup</h2>
+            <button type="button" id="resetBtn">Reset</button>
+          </div>
+
+          <div class="form-group">
+            <label>
+              API URL
+              <input id="apiUrl" type="url" value="http://hub-log10.lgtc-prd.valmo.in/log10/update/mutation" />
+            </label>
+            <div class="two-col">
+              <label>
+                Table
+                <input id="tableName" value="network_metadata" />
+              </label>
+              <label>
+                ID column
+                <input id="idColumn" value="id" />
+              </label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="group-title">
+              <h3>Columns to update</h3>
+              <button type="button" id="addUpdateBtn">Add column</button>
+            </div>
+            <div id="updateRows" class="update-rows">
+              <div class="update-row">
+                <label>
+                  Column
+                  <input class="update-column" value="is_active" />
+                </label>
+                <label>
+                  New value
+                  <input class="update-value" value="0" />
+                </label>
+                <button type="button" class="remove-update-btn" title="Remove update column" aria-label="Remove update column">Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="two-col">
+              <label>
+                IDs per API call
+                <input id="batchSize" type="number" min="1" max="50" value="50" />
+              </label>
+              <label class="check-row">
+                <input id="removeDuplicates" type="checkbox" checked />
+                Remove duplicates
+              </label>
+            </div>
+            <label>
+              IDs
+              <textarea id="idsInput" spellcheck="false" placeholder="81478, 81479, 81480">81478
+81479
+81480</textarea>
+            </label>
+            <div class="inline-actions">
+              <span id="parseStatus">Ready</span>
+              <div>
+                <button type="button" id="downloadIdsBtn">Download IDs</button>
+                <button type="button" id="downloadPlanBtn">Download plan</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel review-panel">
+          <div class="panel-title">
+            <h2>Review</h2>
+            <span id="selectedBatchLabel">Batch 0 of 0</span>
+          </div>
+
+          <div class="batch-control">
+            <label>
+              Batch
+              <input id="batchNumber" type="number" min="1" value="1" />
+            </label>
+            <button type="button" id="previousBatchBtn">Previous</button>
+            <button type="button" id="nextBatchBtn">Next</button>
+          </div>
+
+          <div class="batch-strip">
+            <span id="batchRange">No IDs selected</span>
+            <strong id="batchSizeLabel">0 IDs</strong>
+          </div>
+
+          <label>
+            IDs in selected batch
+            <textarea id="batchIdsPreview" readonly></textarea>
+          </label>
+
+          <details class="json-details" open>
+            <summary>Selected request JSON</summary>
+            <pre id="requestPreview"></pre>
+          </details>
+
+          <div class="inline-actions end">
+            <button type="button" id="copyRequestBtn">Copy request JSON</button>
+          </div>
+        </section>
+
+        <section class="run-stack">
+          <section class="panel run-panel">
+            <div class="panel-title">
+              <h2>Run</h2>
+              <span id="runStatus">Not started</span>
+            </div>
+
+            <div class="form-group">
+              <details class="auth-import">
+                <summary>Import update curl headers</summary>
+                <textarea id="curlImport" spellcheck="false" placeholder="Paste the DB update curl from Yaak"></textarea>
+                <div class="inline-actions">
+                  <span id="authImportStatus">Paste auth once per day</span>
+                  <div>
+                    <button type="button" id="importCurlBtn">Import auth</button>
+                    <button type="button" id="clearAuthBtn">Clear auth</button>
+                  </div>
+                </div>
+              </details>
+
+              <details class="auth-import">
+                <summary>Login and fill auth</summary>
+                <div class="form-group nested-form">
+                  <label>
+                    Login URL
+                    <input id="loginUrl" type="url" value="http://hydra.lgtc-prd.valmo.in/v1/login" />
+                  </label>
+                  <div class="two-col">
+                    <label>
+                      Username
+                      <input id="loginUsername" autocomplete="username" placeholder="Phone or username" />
+                    </label>
+                    <label>
+                      Password
+                      <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password" />
+                    </label>
+                  </div>
+                  <label>
+                    Device ID
+                    <input id="loginDeviceId" value="123123123123" />
+                  </label>
+                  <textarea id="loginCurlImport" spellcheck="false" placeholder="Optional: paste login curl to fill login URL, username, and deviceId"></textarea>
+                  <div class="inline-actions">
+                    <span id="loginStatus">Login details are session only</span>
+                    <div>
+                      <button type="button" id="importLoginCurlBtn">Import login curl</button>
+                      <button type="button" id="loginBtn">Login and fill auth</button>
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <div class="two-col">
+                <label>
+                  token
+                  <input id="apiToken" type="password" autocomplete="off" placeholder="Required for execute" />
+                </label>
+                <label>
+                  tokenId
+                  <input id="apiTokenId" type="password" autocomplete="off" placeholder="Required for execute" />
+                </label>
+              </div>
+              <label>
+                Cookie
+                <input id="apiCookie" autocomplete="off" placeholder="Optional JSESSIONID=..." />
+              </label>
+              <div class="two-col">
+                <label>
+                  Delay, seconds
+                  <input id="requestDelay" type="number" min="0" step="0.1" value="0.25" />
+                </label>
+                <label class="check-row">
+                  <input id="stopOnFailure" type="checkbox" checked />
+                  Stop on failure
+                </label>
+              </div>
+              <label>
+                Confirmation
+                <input id="executeConfirm" autocomplete="off" placeholder="UPDATE 3 IDS" />
+              </label>
+              <div class="inline-actions end">
+                <button type="button" id="fillConfirmBtn">Fill required confirmation</button>
+              </div>
+              <div class="confirm-hint" id="confirmHint">For live execution, enter token, tokenId, then type UPDATE 0 IDS.</div>
+              <div class="confirm-hint" id="executeReadiness">Execute readiness pending</div>
+            </div>
+
+            <div class="run-actions">
+              <button type="button" id="dryRunBtn">Dry-run</button>
+              <button type="button" id="executeBtn" class="danger-button" disabled>Execute update</button>
+            </div>
+
+            <div class="diagnostic-row">
+              <label class="server-url-field">
+                Local server URL
+                <input id="localServerUrl" value="http://127.0.0.1:8767" />
+              </label>
+              <button type="button" id="pingServerBtn">Ping server</button>
+              <span id="clientDebugStatus">No click captured yet</span>
+            </div>
+
+            <div class="progress-wrap">
+              <progress id="runProgress" value="0" max="100"></progress>
+              <span id="progressText">0 / 0 batches</span>
+            </div>
+          </section>
+
+          <section class="panel checks-panel">
+            <div class="panel-title">
+              <h2>Checks</h2>
+            </div>
+            <div id="issuesList" class="issues-list"></div>
+          </section>
+        </section>
+      </section>
+
+      <section class="panel results-panel">
+        <div class="panel-title">
+          <h2>Run results</h2>
+          <span id="runLogText">No run log yet</span>
+        </div>
+        <div class="result-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Batch</th>
+                <th>IDs</th>
+                <th>Status</th>
+                <th>HTTP</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="resultRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <details class="advanced-details">
+        <summary>Advanced script command</summary>
+        <pre id="commandPreview"></pre>
+      </details>
+    </main>
+
+    <script src="app.js?v=20260807-1"></script>
+  </body>
+</html>
